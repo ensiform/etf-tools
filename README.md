@@ -76,10 +76,22 @@ Windows PowerShell 5.1+ is enough; PowerShell 7 also works.
 The bundle currently contains the universal `zetf_client.pk3`, the platform
 qagame modules, `version.json`, and the pinned `etf_pak6.pk3`.
 
+## Server use
+
+Use the same updater for server installs. The bundle includes `qagame` plus the
+client pak and pak6 that servers need for FastDL/in-game downloads.
+
+1. Stop the ETF/ETe dedicated server.
+2. Run `Update-ETF.cmd -Yes` (optionally with `-Channel dev`).
+3. Restart the server.
+
+Do not use `-Launch` on a dedicated server. The updater refuses to run while
+`etded`, `eted`, `etlded`, or `ete.ded` is running.
+
 ## Notes
 
-- The stable channel will return a friendly error until the first real stable
-  ETF release exists; use `-Channel dev` for now.
+- The stable channel returns a friendly error until the first real stable ETF
+  release exists; use `-Channel dev` for now.
 - The script verifies SHA-256 hashes from the release manifest, but the
   manifest itself is not signed yet.
 - The updater does not update itself.

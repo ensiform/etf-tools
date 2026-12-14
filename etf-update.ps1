@@ -59,7 +59,7 @@ $Channels = @{
     stable = "$ReleaseRoot/latest/download"
     dev    = "$ReleaseRoot/download/dev"
 }
-$GameProcesses = @('et', 'etl', 'ete', 'ete.x64', 'etded', 'eted')
+$GameProcesses = @('et', 'etl', 'ete', 'ete.x64', 'etded', 'eted', 'etlded', 'ete.ded')
 $SettingsDir = Join-Path $env:LOCALAPPDATA 'ETF'
 $SettingsPath = Join-Path $SettingsDir 'updater.json'
 $BackupRoot = Join-Path $SettingsDir 'backups'
