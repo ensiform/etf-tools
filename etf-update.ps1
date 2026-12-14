@@ -73,6 +73,8 @@ $LegacyPakPatterns = @(
     'etf_pak6_*.pk3',
     'mp_bin.pk3'
 )
+$ModuleEntryPattern = '(?i)(^|/)(cgame|ui|qagame)(_.*\.(dll|so|dylib)|\.mp\..*\.(so|dylib)|_mac)$'
+$LooseModulePattern = '(?i)^(cgame|ui)(_.*\.(dll|so|dylib)|\.mp\..*\.(so|dylib)|_mac)$'
 
 function Write-Step([string]$Message) {
     Write-Host "==> $Message" -ForegroundColor Cyan
@@ -327,10 +329,8 @@ function Backup-And-Clean([string]$EtfDir, [string]$BackupDir, [string]$StagingE
         }
     }
 
-    foreach ($pattern in $LegacyPakPatterns) {
-        Get-ChildItem -LiteralPath $EtfDir -Filter $pattern -File -ErrorAction SilentlyContinue | ForEach-Object {
-            Move-Item -LiteralPath $_.FullName -Destination (Join-Path $legacyDir $_.Name) -Force
-        }
+    foreach ($pak in @(Get-LegacyPaks $EtfDir)) {
+        Move-Item -LiteralPath $pak.FullName -Destination (Join-Path $legacyDir $pak.Name) -Force
     }
 
     return $filesDir
@@ -385,31 +385,75 @@ function Remove-OldBackups([int]$Keep) {
     }
 }
 
-function Get-LegacyPaks([string]$EtfDir) {
-    $names = New-Object System.Collections.Generic.HashSet[string]
-    if (-not (Test-Path -LiteralPath $EtfDir)) {
-        return @()
+function Get-PakEntryNames([string]$Path) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        return @($zip.Entries | ForEach-Object { $_.FullName })
+    } finally {
+        $zip.Dispose()
     }
-
-    foreach ($pattern in $LegacyPakPatterns) {
-        Get-ChildItem -LiteralPath $EtfDir -Filter $pattern -File -ErrorAction SilentlyContinue | ForEach-Object {
-            [void]$names.Add($_.Name)
-        }
-    }
-
-    return @($names | Sort-Object)
 }
 
-function Test-ManagedPak([string]$Name) {
-    if ($Name -eq 'zetf_client.pk3' -or $Name -eq 'etf_pak6.pk3') {
-        return $true
+function Test-PakContainsModule([string]$Path) {
+    try {
+        return @(Get-PakEntryNames $Path | Where-Object { $_ -match $ModuleEntryPattern }).Count -gt 0
+    } catch {
+        return $false
     }
+}
+
+function Test-PakContainsEntry([string]$Path, [string]$Entry) {
+    try {
+        return @(Get-PakEntryNames $Path | Where-Object { $_ -eq $Entry }).Count -gt 0
+    } catch {
+        return $false
+    }
+}
+
+function Test-LegacyCandidate([string]$Name) {
     foreach ($pattern in $LegacyPakPatterns) {
         if ($Name -like $pattern) {
             return $true
         }
     }
     return $false
+}
+
+function Test-IsLegacyPak([string]$Path) {
+    $name = Split-Path -Leaf $Path
+    if (-not (Test-LegacyCandidate $name)) {
+        return $false
+    }
+
+    if ($name -like 'etf_pak6*') {
+        return Test-PakContainsEntry $Path 'pak6.dat'
+    }
+
+    return Test-PakContainsModule $Path
+}
+
+function Get-LegacyPaks([string]$EtfDir) {
+    $results = New-Object System.Collections.Generic.List[object]
+    if (-not (Test-Path -LiteralPath $EtfDir)) {
+        return $results
+    }
+
+    foreach ($pak in @(Get-ChildItem -LiteralPath $EtfDir -Filter '*.pk3' -File -ErrorAction SilentlyContinue)) {
+        if (Test-IsLegacyPak $pak.FullName) {
+            $results.Add($pak)
+        }
+    }
+
+    return $results
+}
+
+function Test-ManagedPak([string]$Path) {
+    $name = Split-Path -Leaf $Path
+    if ($name -eq 'zetf_client.pk3' -or $name -eq 'etf_pak6.pk3') {
+        return $true
+    }
+    return Test-IsLegacyPak $Path
 }
 
 function Get-ForeignModuleOwners([string]$EtfDir) {
@@ -419,7 +463,7 @@ function Get-ForeignModuleOwners([string]$EtfDir) {
     }
 
     foreach ($file in @(Get-ChildItem -LiteralPath $EtfDir -File | Where-Object {
-        $_.Name -match '^(cgame|ui)([._]|$)'
+        $_.Name -match $LooseModulePattern
     })) {
         $owners.Add([pscustomobject]@{
             Source  = $file.Name
@@ -429,13 +473,13 @@ function Get-ForeignModuleOwners([string]$EtfDir) {
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     foreach ($pak in @(Get-ChildItem -LiteralPath $EtfDir -Filter '*.pk3' -File | Where-Object {
-        -not (Test-ManagedPak $_.Name)
+        -not (Test-ManagedPak $_.FullName)
     })) {
         $zip = $null
         try {
             $zip = [System.IO.Compression.ZipFile]::OpenRead($pak.FullName)
             $entries = @($zip.Entries | Where-Object {
-                $_.FullName -match '(?i)(^|/)(cgame|ui|qagame)[^/]*$'
+                $_.FullName -match $ModuleEntryPattern
             } | Select-Object -ExpandProperty FullName)
             if ($entries.Count -gt 0) {
                 $owners.Add([pscustomobject]@{
@@ -567,8 +611,8 @@ function Main {
         $legacyPaks = @(Get-LegacyPaks $etfDir)
         if ($legacyPaks.Count -gt 0) {
             Write-Warn 'Legacy ETF paks will be quarantined:'
-            foreach ($name in $legacyPaks) {
-                Write-Warn "  $name"
+            foreach ($pak in $legacyPaks) {
+                Write-Warn "  $($pak.Name)"
             }
         }
     }

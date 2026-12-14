@@ -49,7 +49,10 @@ Windows PowerShell 5.1+ is enough; PowerShell 7 also works.
 7. Quarantines legacy/renamed ETF and base paks in the same backup folder:
    `zetf-*.pk3`, `zetf_client.*.pk3`, `zetf_client_*.pk3`,
    `etf_pak6-*.pk3`, `etf_pak6.*.pk3`, `etf_pak6_*.pk3`, and a mod-folder
-   copy of legacy `mp_bin.pk3`.
+   copy of legacy `mp_bin.pk3`. Filename patterns are only candidates; the
+   pak is quarantined only if it actually contains cgame/ui/qagame modules
+   (or `pak6.dat` for an asset pak). A custom `zetf_mymap.pk3` or
+   `zetf_client_textures.pk3` with no modules is left alone.
 8. Checks `etf\` for other `.pk3` files or loose `cgame`/`ui` files that could
    shadow ETF's client modules. It warns and aborts unless
    `-AllowForeignModules` is specified. Known legacy/base paks are quarantined
