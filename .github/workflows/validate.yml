@@ -1,0 +1,42 @@
+name: validate
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '**.ps1'
+      - '**.cmd'
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - '**.ps1'
+      - '**.cmd'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parse:
+    name: Parse (${{ matrix.shell }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Parse PowerShell
+        shell: ${{ matrix.shell }}
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'etf-update.ps1'), [ref]$null, [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List
+            exit 1
+          }
+          Write-Host 'PowerShell parse OK'

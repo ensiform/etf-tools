@@ -3,6 +3,19 @@
 Small standalone tools for ETF, starting with a simple updater that works
 before the full launcher exists.
 
+## Download
+
+Download the latest updater package:
+
+```text
+https://github.com/ensiform/etf-tools/releases/latest/download/ETF-Update.zip
+```
+
+Extract it and double-click `Update-ETF.cmd`.
+
+Windows-only for now. PowerShell 7 is supported, but automatic Linux install
+detection is intentionally deferred until the launcher exists.
+
 ## ETF updater
 
 Double-click `Update-ETF.cmd`, or run the PowerShell script directly:

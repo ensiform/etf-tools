@@ -63,7 +63,12 @@ $GameProcesses = @('et', 'etl', 'ete', 'ete.x64', 'etded', 'eted')
 $SettingsDir = Join-Path $env:LOCALAPPDATA 'ETF'
 $SettingsPath = Join-Path $SettingsDir 'updater.json'
 $BackupRoot = Join-Path $SettingsDir 'backups'
-$UserAgent = 'etf-update/1.0'
+$ScriptVersion = '0.0.0'
+$VersionFile = Join-Path $PSScriptRoot 'VERSION'
+if (Test-Path -LiteralPath $VersionFile) {
+    $ScriptVersion = (Get-Content -LiteralPath $VersionFile -Raw).Trim()
+}
+$UserAgent = "etf-update/$ScriptVersion"
 $LegacyPakPatterns = @(
     'zetf-*.pk3',
     'zetf_client.*.pk3',

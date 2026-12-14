@@ -1,0 +1,44 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Package and publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Validate release tag
+        run: python3 ci/check_version.py "${GITHUB_REF_NAME}"
+
+      - name: Package updater
+        run: python3 ci/package.py --output dist
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: etf-tools-${{ github.ref_name }}
+          path: dist
+          retention-days: 14
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --verify-tag \
+            --title "ETF updater ${GITHUB_REF_NAME#v}" \
+            --generate-notes \
+            --latest
