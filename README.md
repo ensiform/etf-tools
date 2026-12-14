@@ -1,0 +1,62 @@
+# etf-tools
+
+Small standalone tools for ETF, starting with a simple updater that works
+before the full launcher exists.
+
+## ETF updater
+
+Double-click `Update-ETF.cmd`, or run the PowerShell script directly:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\etf-update.ps1
+```
+
+Options:
+
+```powershell
+.\Update-ETF.cmd -Channel dev
+.\Update-ETF.cmd -Check
+.\Update-ETF.cmd -Channel dev -InstallPath "C:\Path\To\Wolfenstein - Enemy Territory"
+.\Update-ETF.cmd -Launch
+```
+
+- `-Channel stable` uses the latest stable ETF release.
+- `-Channel dev` uses the rolling dev pre-release.
+- If omitted, the script prompts and defaults based on the installed version.
+- If no stable release exists yet, stable automatically falls back to dev.
+- `-Check` downloads and verifies the selected build without changing files.
+- `-Yes` skips the install confirmation prompt.
+- `-Launch` starts the game after a successful update.
+
+Double-clicking `Update-ETF.cmd` is interactive: it prompts for the install
+folder if it cannot detect one, offers the channel when both stable and dev are
+available, shows installed/available versions, and asks before changing files.
+Windows PowerShell 5.1+ is enough; PowerShell 7 also works.
+
+## What it does
+
+1. Finds the ET install (or prompts for it) and remembers it in
+   `%LOCALAPPDATA%\ETF\updater.json`.
+2. Downloads the selected channel's `manifest.json`.
+3. Downloads the single ETF bundle and verifies its SHA-256.
+4. Extracts and verifies every file listed in the manifest `content`.
+5. Refuses to update while ET/ETe is running.
+6. Backs up files that will be replaced under
+   `%LOCALAPPDATA%\ETF\backups\<timestamp>`.
+7. Quarantines legacy ETF paks (`zetf-*.pk3`, `zetf_client.*.pk3`,
+   `etf_pak6-*.pk3`) in the same backup folder.
+8. Installs the bundle into `etf\` and verifies the installed hashes.
+9. Rolls back the overwritten files if installation fails.
+
+The bundle currently contains the universal `zetf_client.pk3`, the platform
+qagame modules, `version.json`, and the pinned `etf_pak6.pk3`.
+
+## Notes
+
+- The stable channel will return a friendly error until the first real stable
+  ETF release exists; use `-Channel dev` for now.
+- The script verifies SHA-256 hashes from the release manifest, but the
+  manifest itself is not signed yet.
+- The updater does not update itself.
+- This is intended as a stopgap until the full launcher is ready.
+- License: GPLv3, same as ETF.
