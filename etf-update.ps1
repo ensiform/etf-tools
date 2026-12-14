@@ -64,6 +64,15 @@ $SettingsDir = Join-Path $env:LOCALAPPDATA 'ETF'
 $SettingsPath = Join-Path $SettingsDir 'updater.json'
 $BackupRoot = Join-Path $SettingsDir 'backups'
 $UserAgent = 'etf-update/1.0'
+$LegacyPakPatterns = @(
+    'zetf-*.pk3',
+    'zetf_client.*.pk3',
+    'zetf_client_*.pk3',
+    'etf_pak6-*.pk3',
+    'etf_pak6.*.pk3',
+    'etf_pak6_*.pk3',
+    'mp_bin.pk3'
+)
 
 function Write-Step([string]$Message) {
     Write-Host "==> $Message" -ForegroundColor Cyan
@@ -318,7 +327,7 @@ function Backup-And-Clean([string]$EtfDir, [string]$BackupDir, [string]$StagingE
         }
     }
 
-    foreach ($pattern in @('zetf-*.pk3', 'zetf_client.*.pk3', 'etf_pak6-*.pk3', 'etf_pak6.*.pk3')) {
+    foreach ($pattern in $LegacyPakPatterns) {
         Get-ChildItem -LiteralPath $EtfDir -Filter $pattern -File -ErrorAction SilentlyContinue | ForEach-Object {
             Move-Item -LiteralPath $_.FullName -Destination (Join-Path $legacyDir $_.Name) -Force
         }
@@ -376,13 +385,31 @@ function Remove-OldBackups([int]$Keep) {
     }
 }
 
+function Get-LegacyPaks([string]$EtfDir) {
+    $names = New-Object System.Collections.Generic.HashSet[string]
+    if (-not (Test-Path -LiteralPath $EtfDir)) {
+        return @()
+    }
+
+    foreach ($pattern in $LegacyPakPatterns) {
+        Get-ChildItem -LiteralPath $EtfDir -Filter $pattern -File -ErrorAction SilentlyContinue | ForEach-Object {
+            [void]$names.Add($_.Name)
+        }
+    }
+
+    return @($names | Sort-Object)
+}
+
 function Test-ManagedPak([string]$Name) {
-    # mp_bin.pk3 is the legacy ET 1.6 base client-binaries pak. It normally
-    # lives in etmain, but old installs sometimes carry a copy in etf; it must
-    # not be treated as a foreign ETF override.
-    return ($Name -eq 'mp_bin.pk3' -or $Name -eq 'zetf_client.pk3' -or $Name -eq 'etf_pak6.pk3' -or
-        $Name -like 'zetf-*.pk3' -or $Name -like 'zetf_client.*.pk3' -or
-        $Name -like 'etf_pak6-*.pk3' -or $Name -like 'etf_pak6.*.pk3')
+    if ($Name -eq 'zetf_client.pk3' -or $Name -eq 'etf_pak6.pk3') {
+        return $true
+    }
+    foreach ($pattern in $LegacyPakPatterns) {
+        if ($Name -like $pattern) {
+            return $true
+        }
+    }
+    return $false
 }
 
 function Get-ForeignModuleOwners([string]$EtfDir) {
@@ -533,6 +560,19 @@ function Main {
         }
     }
 
+    $etfDir = $null
+    $legacyPaks = @()
+    if ($resolvedInstall) {
+        $etfDir = Join-Path $resolvedInstall 'etf'
+        $legacyPaks = @(Get-LegacyPaks $etfDir)
+        if ($legacyPaks.Count -gt 0) {
+            Write-Warn 'Legacy ETF paks will be quarantined:'
+            foreach ($name in $legacyPaks) {
+                Write-Warn "  $name"
+            }
+        }
+    }
+
     $tempRoot = Join-Path $env:TEMP ("etf-update-" + [guid]::NewGuid().ToString('N'))
     $bundlePath = Join-Path $tempRoot $bundle.name
     $staging = Join-Path $tempRoot 'staging'
@@ -562,7 +602,7 @@ function Main {
         }
 
         if ($installed -and $installed.release -eq $manifest.release -and $installed.build -eq $manifest.build -and
-            (Test-Content $resolvedInstall $manifest.content)) {
+            $legacyPaks.Count -eq 0 -and (Test-Content $resolvedInstall $manifest.content)) {
             Write-Host ''
             Write-Host 'Already up to date.' -ForegroundColor Green
             Remove-OldBackups $KeepBackups
@@ -570,7 +610,11 @@ function Main {
         }
 
         if (-not $Yes) {
-            $answer = Read-Host "Install $($manifest.release) into $resolvedInstall? [Y/n]"
+            $prompt = "Install $($manifest.release) into $resolvedInstall? [Y/n]"
+            if ($legacyPaks.Count -gt 0) {
+                $prompt = "Quarantine legacy paks and apply $($manifest.release) to $resolvedInstall? [Y/n]"
+            }
+            $answer = Read-Host $prompt
             if (-not [string]::IsNullOrWhiteSpace($answer) -and $answer -notmatch '^(?i)y') {
                 Write-Host 'Cancelled.' -ForegroundColor Yellow
                 return
@@ -580,7 +624,6 @@ function Main {
         Assert-NoGameProcess
         Save-Settings $resolvedInstall
 
-        $etfDir = Join-Path $resolvedInstall 'etf'
         New-Item -ItemType Directory -Force -Path $etfDir | Out-Null
         $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
         $backupDir = Join-Path $BackupRoot $stamp
