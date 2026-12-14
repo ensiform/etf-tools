@@ -22,6 +22,12 @@
 .PARAMETER Yes
     Skip the install confirmation prompt.
 
+.PARAMETER KeepBackups
+    Number of recent update backups to retain. Default: 3.
+
+.PARAMETER AllowForeignModules
+    Continue even if another pak or loose file could shadow ETF cgame/ui modules.
+
 .PARAMETER Launch
     Launch the game after a successful update.
 #>
@@ -35,6 +41,11 @@ param(
     [switch]$Check,
 
     [switch]$Yes,
+
+    [ValidateRange(1, 50)]
+    [int]$KeepBackups = 3,
+
+    [switch]$AllowForeignModules,
 
     [switch]$Launch
 )
@@ -345,6 +356,75 @@ function Test-StableAvailable {
     }
 }
 
+function Remove-OldBackups([int]$Keep) {
+    if (-not (Test-Path -LiteralPath $BackupRoot)) {
+        return
+    }
+
+    $backups = @(Get-ChildItem -LiteralPath $BackupRoot -Directory | Sort-Object Name -Descending)
+    if ($backups.Count -le $Keep) {
+        return
+    }
+
+    foreach ($old in @($backups | Select-Object -Skip $Keep)) {
+        try {
+            Remove-Item -LiteralPath $old.FullName -Recurse -Force
+            Write-Info "Removed old backup: $($old.Name)"
+        } catch {
+            Write-Warn "Could not remove old backup $($old.FullName): $($_.Exception.Message)"
+        }
+    }
+}
+
+function Test-ManagedPak([string]$Name) {
+    return ($Name -eq 'zetf_client.pk3' -or $Name -eq 'etf_pak6.pk3' -or
+        $Name -like 'zetf-*.pk3' -or $Name -like 'zetf_client.*.pk3' -or
+        $Name -like 'etf_pak6-*.pk3' -or $Name -like 'etf_pak6.*.pk3')
+}
+
+function Get-ForeignModuleOwners([string]$EtfDir) {
+    $owners = New-Object System.Collections.Generic.List[object]
+    if (-not (Test-Path -LiteralPath $EtfDir)) {
+        return $owners
+    }
+
+    foreach ($file in @(Get-ChildItem -LiteralPath $EtfDir -File | Where-Object {
+        $_.Name -match '^(cgame|ui)([._]|$)'
+    })) {
+        $owners.Add([pscustomobject]@{
+            Source  = $file.Name
+            Entries = @($file.Name)
+        })
+    }
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    foreach ($pak in @(Get-ChildItem -LiteralPath $EtfDir -Filter '*.pk3' -File | Where-Object {
+        -not (Test-ManagedPak $_.Name)
+    })) {
+        $zip = $null
+        try {
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($pak.FullName)
+            $entries = @($zip.Entries | Where-Object {
+                $_.FullName -match '(?i)(^|/)(cgame|ui|qagame)[^/]*$'
+            } | Select-Object -ExpandProperty FullName)
+            if ($entries.Count -gt 0) {
+                $owners.Add([pscustomobject]@{
+                    Source  = $pak.Name
+                    Entries = $entries
+                })
+            }
+        } catch {
+            Write-Warn "Could not inspect $($pak.Name): $($_.Exception.Message)"
+        } finally {
+            if ($zip) {
+                $zip.Dispose()
+            }
+        }
+    }
+
+    return $owners
+}
+
 function Select-ETFChannel([string]$DetectedInstall) {
     if ($script:Channel) {
         return $script:Channel
@@ -437,6 +517,19 @@ function Main {
     }
     Show-Status $manifest $installed
 
+    if ($resolvedInstall) {
+        $foreign = @(Get-ForeignModuleOwners (Join-Path $resolvedInstall 'etf'))
+        if ($foreign.Count -gt 0) {
+            Write-Warn 'These files may override ETF cgame/ui modules:'
+            foreach ($item in $foreign) {
+                Write-Warn "  $($item.Source): $($item.Entries -join ', ')"
+            }
+            if (-not $Check -and -not $AllowForeignModules) {
+                Fail 'Remove or rename these files, or pass -AllowForeignModules.'
+            }
+        }
+    }
+
     $tempRoot = Join-Path $env:TEMP ("etf-update-" + [guid]::NewGuid().ToString('N'))
     $bundlePath = Join-Path $tempRoot $bundle.name
     $staging = Join-Path $tempRoot 'staging'
@@ -469,6 +562,7 @@ function Main {
             (Test-Content $resolvedInstall $manifest.content)) {
             Write-Host ''
             Write-Host 'Already up to date.' -ForegroundColor Green
+            Remove-OldBackups $KeepBackups
             return
         }
 
@@ -505,6 +599,7 @@ function Main {
         Write-Host ''
         Write-Host "Updated to $($manifest.release) (build $($manifest.build))." -ForegroundColor Green
         Write-Info "Backup: $backupDir"
+        Remove-OldBackups $KeepBackups
 
         if ($Launch) {
             Start-ETF $resolvedInstall

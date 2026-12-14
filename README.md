@@ -26,6 +26,8 @@ Options:
 - If no stable release exists yet, stable automatically falls back to dev.
 - `-Check` downloads and verifies the selected build without changing files.
 - `-Yes` skips the install confirmation prompt.
+- `-KeepBackups <n>` sets how many recent backups to retain (default 3).
+- `-AllowForeignModules` continues if another pak/loose file could shadow ETF cgame/ui modules.
 - `-Launch` starts the game after a successful update.
 
 Double-clicking `Update-ETF.cmd` is interactive: it prompts for the install
@@ -42,11 +44,15 @@ Windows PowerShell 5.1+ is enough; PowerShell 7 also works.
 4. Extracts and verifies every file listed in the manifest `content`.
 5. Refuses to update while ET/ETe is running.
 6. Backs up files that will be replaced under
-   `%LOCALAPPDATA%\ETF\backups\<timestamp>`.
+   `%LOCALAPPDATA%\ETF\backups\<timestamp>` and keeps only the newest three
+   backups by default.
 7. Quarantines legacy ETF paks (`zetf-*.pk3`, `zetf_client.*.pk3`,
    `etf_pak6-*.pk3`) in the same backup folder.
-8. Installs the bundle into `etf\` and verifies the installed hashes.
-9. Rolls back the overwritten files if installation fails.
+8. Checks for other `.pk3` files or loose `cgame`/`ui` files that could shadow
+   ETF's client modules. It warns and aborts unless
+   `-AllowForeignModules` is specified.
+9. Installs the bundle into `etf\` and verifies the installed hashes.
+10. Rolls back the overwritten files if installation fails.
 
 The bundle currently contains the universal `zetf_client.pk3`, the platform
 qagame modules, `version.json`, and the pinned `etf_pak6.pk3`.
