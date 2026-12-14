@@ -19,24 +19,29 @@ permissions:
 
 jobs:
   parse:
-    name: Parse (${{ matrix.shell }})
+    name: Parse PowerShell
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shell: [powershell, pwsh]
     steps:
       - uses: actions/checkout@v7
 
-      - name: Parse PowerShell
-        shell: ${{ matrix.shell }}
+      - name: PowerShell 5.1
+        shell: powershell
         run: |
           $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $PWD 'etf-update.ps1'), [ref]$null, [ref]$errors
-          ) | Out-Null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'etf-update.ps1'), [ref]$null, [ref]$errors) | Out-Null
           if ($errors.Count -gt 0) {
             $errors | Format-List
             exit 1
           }
-          Write-Host 'PowerShell parse OK'
+          Write-Host 'PowerShell 5.1 parse OK'
+
+      - name: PowerShell 7
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'etf-update.ps1'), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List
+            exit 1
+          }
+          Write-Host 'PowerShell 7 parse OK'
