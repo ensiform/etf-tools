@@ -132,31 +132,94 @@ function Test-ETInstall([string]$Path) {
     return $true
 }
 
+function Add-SteamLibraryCandidates([System.Collections.Generic.List[string]]$Candidates, [string]$SteamRoot) {
+    if ([string]::IsNullOrWhiteSpace($SteamRoot)) {
+        return
+    }
+
+    $roots = @($SteamRoot)
+    $libraryFile = Join-Path $SteamRoot 'steamapps\libraryfolders.vdf'
+    if (Test-Path -LiteralPath $libraryFile) {
+        foreach ($line in Get-Content -LiteralPath $libraryFile) {
+            if ($line -match '"path"\s+"(.+)"') {
+                $root = $matches[1] -replace '\\\\', '\'
+                if ($root -and ($roots -notcontains $root)) {
+                    $roots += $root
+                }
+            }
+        }
+    }
+
+    foreach ($root in $roots) {
+        $common = Join-Path $root 'steamapps\common'
+        $Candidates.Add((Join-Path $common 'Wolfenstein Enemy Territory'))
+        $Candidates.Add((Join-Path $common 'Wolfenstein - Enemy Territory'))
+    }
+}
+
 function Get-InstallCandidates {
     $candidates = New-Object System.Collections.Generic.List[string]
 
     try {
         $steam = Get-ItemProperty -Path 'HKCU:\Software\Valve\Steam' -Name SteamPath -ErrorAction Stop
-        if ($steam.SteamPath) {
-            $candidates.Add((Join-Path $steam.SteamPath 'steamapps\common\Wolfenstein - Enemy Territory'))
-        }
+        Add-SteamLibraryCandidates $candidates $steam.SteamPath
     } catch {
         # Steam registry key not present.
     }
 
-    try {
-        $app = Get-ItemProperty -Path 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 1873030' -Name InstallLocation -ErrorAction Stop
-        if ($app.InstallLocation) {
-            $candidates.Add($app.InstallLocation)
+    foreach ($key in @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 1873030',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 1873030'
+    )) {
+        try {
+            $app = Get-ItemProperty -Path $key -Name InstallLocation -ErrorAction Stop
+            if ($app.InstallLocation) {
+                $candidates.Add($app.InstallLocation)
+            }
+        } catch {
+            # Steam uninstall key not present.
         }
-    } catch {
-        # Steam uninstall key not present.
     }
 
-    $candidates.Add('C:\Program Files (x86)\Steam\steamapps\common\Wolfenstein - Enemy Territory')
-    $candidates.Add('C:\Program Files\Steam\steamapps\common\Wolfenstein - Enemy Territory')
+    foreach ($key in @(
+        'HKLM:\SOFTWARE\GOG.com\Games\1126166849',
+        'HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games\1126166849'
+    )) {
+        try {
+            $gog = Get-ItemProperty -Path $key -Name path -ErrorAction Stop
+            if ($gog.path) {
+                $candidates.Add($gog.path)
+            }
+        } catch {
+            # GOG registry key not present.
+        }
+    }
+
+    foreach ($key in @(
+        'HKLM:\SOFTWARE\Activision\Wolfenstein - Enemy Territory',
+        'HKLM:\SOFTWARE\WOW6432Node\Activision\Wolfenstein - Enemy Territory'
+    )) {
+        try {
+            $legacy = Get-ItemProperty -Path $key -Name InstallPath -ErrorAction Stop
+            if ($legacy.InstallPath) {
+                $candidates.Add($legacy.InstallPath)
+            }
+        } catch {
+            # Legacy Activision registry key not present.
+        }
+    }
+
+    foreach ($root in @(
+        'C:\Program Files (x86)\Steam\steamapps\common',
+        'C:\Program Files\Steam\steamapps\common'
+    )) {
+        $candidates.Add((Join-Path $root 'Wolfenstein Enemy Territory'))
+        $candidates.Add((Join-Path $root 'Wolfenstein - Enemy Territory'))
+    }
+
     $candidates.Add('C:\Program Files (x86)\Wolfenstein - Enemy Territory')
     $candidates.Add('C:\Program Files\Wolfenstein - Enemy Territory')
+    $candidates.Add('C:\GOG Games\Wolfenstein Enemy Territory')
     return $candidates
 }
 
