@@ -48,9 +48,10 @@ Windows PowerShell 5.1+ is enough; PowerShell 7 also works.
    backups by default.
 7. Quarantines legacy ETF paks (`zetf-*.pk3`, `zetf_client.*.pk3`,
    `etf_pak6-*.pk3`) in the same backup folder.
-8. Checks for other `.pk3` files or loose `cgame`/`ui` files that could shadow
-   ETF's client modules. It warns and aborts unless
-   `-AllowForeignModules` is specified.
+8. Checks `etf\` for other `.pk3` files or loose `cgame`/`ui` files that could
+   shadow ETF's client modules. It warns and aborts unless
+   `-AllowForeignModules` is specified. The legacy `mp_bin.pk3` base-client
+   pak is treated as a known pak and ignored.
 9. Installs the bundle into `etf\` and verifies the installed hashes.
 10. Rolls back the overwritten files if installation fails.
 

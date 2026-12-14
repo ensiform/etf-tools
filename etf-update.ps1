@@ -377,7 +377,10 @@ function Remove-OldBackups([int]$Keep) {
 }
 
 function Test-ManagedPak([string]$Name) {
-    return ($Name -eq 'zetf_client.pk3' -or $Name -eq 'etf_pak6.pk3' -or
+    # mp_bin.pk3 is the legacy ET 1.6 base client-binaries pak. It normally
+    # lives in etmain, but old installs sometimes carry a copy in etf; it must
+    # not be treated as a foreign ETF override.
+    return ($Name -eq 'mp_bin.pk3' -or $Name -eq 'zetf_client.pk3' -or $Name -eq 'etf_pak6.pk3' -or
         $Name -like 'zetf-*.pk3' -or $Name -like 'zetf_client.*.pk3' -or
         $Name -like 'etf_pak6-*.pk3' -or $Name -like 'etf_pak6.*.pk3')
 }
